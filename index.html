@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Oussama Chat Online</title>
+  <!-- استدعاء مكتبات Firebase الاصدار المتوافق مع تطبيقك -->
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+  <style>
+    :root {
+      --bg: #ffffff; --sb-bg: #f5f7fb; --border: #e2e8f0; --text: #0f172a;
+      --muted: #64748b; --primary: #22c55e; --primary-hover: #16a34a;
+      --chat-bg: #f8fafc; --msg-me: #dcfce7; --msg-other: #ffffff;
+      --active-item: #e2e8f0; --shadow: rgba(0,0,0,0.05);
+    }
+    [data-theme="dark"] {
+      --bg: #1e293b; --sb-bg: #0f172a; --border: #334155; --text: #f8fafc;
+      --muted: #94a3b8; --primary: #22c55e; --primary-hover: #16a34a;
+      --chat-bg: #0f172a; --msg-me: #15803d; --msg-other: #334155;
+      --active-item: #334155; --shadow: rgba(0,0,0,0.2);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
+    body { display: flex; height: 100vh; background: var(--bg); color: var(--text); overflow: hidden; }
+    #sidebar { width: 320px; background: var(--sb-bg); border-left: 1px solid var(--border); display: flex; flex-direction: column; transition: transform 0.3s ease; z-index: 10; }
+    .sb-header { padding: 15px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+    .sb-header h2 { font-size: 1.2rem; }
+    .sb-actions { display: flex; gap: 10px; }
+    .sb-btn { background: none; border: none; font-size: 1.3rem; cursor: pointer; color: var(--text); padding: 5px; border-radius: 5px; }
+    .sb-btn:hover { background: var(--border); }
+    .search-box { padding: 10px 15px; }
+    .search-box input { width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 20px; background: var(--bg); color: var(--text); outline: none; }
+    #chatList { flex: 1; overflow-y: auto; }
+    .chat-item { display: flex; align-items: center; padding: 12px 15px; border-bottom: 1px solid var(--border); cursor: pointer; position: relative; overflow: hidden; transition: background 0.2s; }
+    .chat-item:hover, .chat-item.active { background: var(--active-item); }
+    .chat-item .avatar { width: 45px; height: 45px; border-radius: 50%; background: var(--primary); color: white; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; font-weight: bold; margin-left: 12px; }
+    .chat-item .info { flex: 1; min-width: 0; }
+    .chat-item .info .name { font-weight: bold; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .chat-item .info .last { font-size: 0.85rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .chat-item .time { font-size: 0.75rem; color: var(--muted); align-self: flex-start; margin-top: 3px; }
+    .chat-item .delete-btn { position: absolute; right: -80px; top: 0; bottom: 0; width: 70px; background: #ef4444; color: white; display: flex; align-items: center; justify-content: center; font-size: 0.9rem; font-weight: bold; transition: right 0.3s ease; }
+    .chat-item.show-delete .delete-btn { right: 0; }
+    #chatArea { flex: 1; display: flex; flex-direction: column; background: var(--chat-bg); position: relative; }
+    #mainHeader { padding: 12px 15px; background: var(--bg); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; box-shadow: 0 1px 3px var(--shadow); }
+    .header-info { display: flex; align-items: center; gap: 12px; }
+    .header-info .avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--border); display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 1.1rem; }
+    .header-info .name-status .name { font-weight: bold; font-size: 1rem; }
+    .header-info .name-status .status { font-size: 0.75rem; color: var(--primary); }
+    #chatBody { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+    .msg { max-width: 70%; padding: 10px 14px; border-radius: 15px; font-size: 0.95rem; line-height: 1.4; position: relative; word-break: break-word; box-shadow: 0 1px 2px var(--shadow); transition: transform 0.2s; }
+    .msg.me { background: var(--msg-me); align-self: flex-start; border-top-right-radius: 2px; }
+    .msg.other { background: var(--msg-other); align-self: flex-end; border-top-left-radius: 2px; color: var(--text); }
+    .msg img { max-width: 100%; border-radius: 10px; margin-top: 5px; cursor: pointer; display: block; }
+    .msg .time { font-size: 0.7rem; color: var(--muted); text-align: left; margin-top: 4px; }
+    .msg-sender { font-size: 0.75rem; font-weight: bold; color: var(--primary); margin-bottom: 3px; }
+    .msg-reaction { position: absolute; bottom: -10px; left: 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 1px 5px; font-size: 0.8rem; box-shadow: 0 1px 3px var(--shadow); }
+    .msg-delete { position: absolute; top: -35px; right: 50%; transform: translateX(50%); background: #ef4444; color: white; border: none; padding: 5px 10px; border-radius: 5px; font-size: 0.8rem; cursor: pointer; display: none; z-index: 5; white-space: nowrap; }
+    .msg.show-delete .msg-delete { display: block; }
+    #inputArea { padding: 12px 15px; background: var(--bg); border-top: 1px solid var(--border); display: flex; align-items: center; gap: 10px; }
+    .input-wrapper { flex: 1; position: relative; display: flex; align-items: center; background: var(--sb-bg); border: 1px solid var(--border); border-radius: 24px; padding: 0 8px; }
+    #msgInput { flex: 1; border: none; background: none; padding: 10px 8px; font-size: 0.95rem; color: var(--text); outline: none; }
+    .input-btn { background: none; border: none; font-size: 1.3rem; cursor: pointer; color: var(--muted); padding: 6px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+    .input-btn:hover { color: var(--text); background: var(--border); }
+    #sendBtn { background: var(--primary); color: white; width: 40px; height: 40px; border-radius: 50%; border: none; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; cursor: pointer; transition: background 0.2s; }
+    #sendBtn:hover { background: var(--primary-hover); }
+    #emojiPicker { position: absolute; bottom: 70px; right: 15px; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 10px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); z-index: 20; display: none; max-height: 200px; overflow-y: auto; }
+    #emojiPicker.show { display: grid; }
+    #emojiPicker .emoji { font-size: 1.4rem; cursor: pointer; text-align: center; padding: 3px; border-radius: 5px; }
+    #emojiPicker .emoji:hover { background: var(--border); }
+    #reactionBar { position: absolute; bottom: 75px; left: 50%; transform: translateX(-50%) scale(0.9); background: var(--bg); border: 1px solid var(--border); border-radius: 30px; padding: 6px 12px; display: flex; gap: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.2); z-index: 25; opacity: 0; pointer-events: none; transition: transform 0.2s, opacity 0.2s; }
+    #reactionBar.show { opacity: 1; pointer-events: auto; transform: translateX(-50%) scale(1); }
+    .reaction-btn { font-size: 1.4rem; cursor: pointer; transition: transform 0.1s; }
+    .reaction-btn:hover { transform: scale(1.3); }
+    #menuBtn { display: none; font-size: 1.4rem; background: none; border: none; color: var(--text); cursor: pointer; }
+    #imgModal { position: fixed; top:0; left:0; width:100vw; height:100vh; background:rgba(0,0,0,0.9); display:flex; align-items:center; justify-content:center; z-index:100; opacity:0; pointer-events:none; transition:opacity 0.2s; }
+    #imgModal.show { opacity:1; pointer-events:auto; }
+    #imgModal img { max-width:90%; max-height:90%; border-radius:5px; }
+    @media (max-width: 768px) {
+      #sidebar { position: absolute; right: 0; top: 0; bottom: 0; transform: translateX(100%); }
+      #sidebar.open { transform: translateX(0); }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- القائمة الجانبية للمحادثات -->
+  <div id="sidebar">
+    <div class="sb-header">
+      <h2>المحادثات</h2>
+      <div class="sb-actions">
+        <button class="sb-btn" id="newChatBtn" title="غرفة جديدة">➕</button>
+        <button class="sb-btn" id="themeBtn" title="تغيير المظهر">🌙</button>
+      </div>
+    </div>
+    <div class="search-box">
+      <input type="text" id="searchInput" placeholder="ابحث عن محادثة...">
+    </div>
+    <div id="chatList"></div>
+  </div>
+
+  <!-- منطقة الدردشة الرئيسية -->
+  <div id="chatArea">
+    <div id="mainHeader">
+      <div class="header-info">
+        <button id="menuBtn">☰</button>
+        <div class="avatar" id="headerAvatar">A</div>
+        <div class="name-status">
+          <div class="name" id="headerName">اختر محادثة</div>
+          <div class="status" id="headerStatus">نشط الآن</div>
+        </div>
+      </div>
+      <div class="avatar" id="myAvatar" style="background:var(--primary); color:white;" title="حسابي">أ</div>
+    </div>
+
+    <div id="chatBody">
+      <div style="margin: auto; color: var(--muted)">اختر محادثة من القائمة لتبدأ المحادثة أونلاين</div>
+    </div>
+
+    <!-- شريط التفاعلات (الإيموجي على الرسالة) -->
+    <div id="reactionBar"></div>
+
+    <div id="inputArea">
+      <div class="input-wrapper">
+        <button class="input-btn" id="emojiBtn">😊</button>
+        <input type="text" id="msgInput" placeholder="اكتب رسالة..." autocomplete="off">
+        <button class="input-btn" id="attachBtn">📷</button>
+        <input type="file" id="fileInput" accept="image/*" style="display: none;">
+      </div>
+      <button id="sendBtn">➤</button>
+      <div id="emojiPicker"></div>
+    </div>
+  </div>
+
+  <!-- شاشة عرض الصور الكبيرة -->
+  <div id="imgModal"><img id="imgModalSrc" src="" alt="عرض صورة"></div>
+
+  <!-- السكريبت البرمجي المشغل للمزامنة أونلاين -->
+  <script>
+    // تم دمج كود مشروع أسامة الجديد بنجاح هنا بالأسفل 👇
+    const firebaseConfig = {
+      apiKey: "AIzaSyBwYBpUXh-NpxyLxIwW6-9Qw_f6xlrpOf8",
+      authDomain: "oussama-chat-a6bf3.firebaseapp.com",
+      databaseURL: "https://oussama-chat-a6bf3-default-rtdb.firebaseio.com", // تم استنتاجها تلقائياً لتتصل بقاعدة بياناتك
+      projectId: "oussama-chat-a6bf3",
+      storageBucket: "oussama-chat-a6bf3.firebasestorage.app",
+      messagingSenderId: "1015879634121",
+      appId: "1:1015879634121:web:db8c8e765dbc118a1ed118",
+      measurementId: "G-KC7H665F0Q"
+    };
+
+    // تشغيل الفايربيز والاتصال بقاعدة البيانات
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    // طلب اسم المستخدم عند الدخول لأول مرة وحفظه في ذاكرة الهاتف
+    let myName = localStorage.getItem('oussama_chat_user_name');
+    if(!myName){
+      myName = prompt("أهلاً بك! الرجاء إدخال اسمك لتبدأ الدردشة:") || "مستخدم مجهول";
+      localStorage.setItem('oussama_chat_user_name', myName);
+    }
+    document.getElementById('myAvatar').textContent = myName[0].toUpperCase();
+
+    const chatListEl = document.getElementById('chatList');
+    const chatBodyEl = document.getElementById('chatBody');
+    const msgInput = document.getElementById('msgInput');
+    const sendBtn = document.getElementById('sendBtn');
+    const headerName = document.getElementById('headerName');
+    const headerAvatar = document.getElementById('headerAvatar');
+    const headerStatus = document.getElementById('headerStatus');
+    const emojiBtn = document.getElementById('emojiBtn');
+    const emojiPicker = document.getElementById('emojiPicker');
+    const attachBtn = document.getElementById('attachBtn');
+    const fileInput = document.getElementById('fileInput');
+    const themeBtn = document.getElementById('themeBtn');
+    const newChatBtn = document.getElementById('newChatBtn');
+    const searchInput = document.getElementById('searchInput');
+    const menuBtn = document.getElementById('menuBtn');
+    const sidebar = document.getElementById('sidebar');
+    const imgModal = document.getElementById('imgModal');
+    const imgModalSrc = document.getElementById('imgModalSrc');
+    const reactionBar = document.getElementById('reactionBar');
+
+    let chats = [];
+    let activeChatId = null;
+    let longPressMsgIndex = null;
+
+    // الاستماع المباشر للتغييرات في السيرفر
+    db.ref('online_chats').on('value', (snapshot) => {
+      const data = snapshot.val();
+      if(data) {
+        chats = Object.keys(data).map(key => {
+          let c = data[key];
+          c.msgs = c.msgs ? Object.keys(c.msgs).map(mKey => ({id: mKey, ...c.msgs[mKey]})) : [];
+          return c;
+        });
+      } else {
+        // إنشاء الغرفة العامة تلقائياً إذا كان السيرفر فارغ تماماً
+        chats = [{id: 1001, name: 'غرفة الدردشة العامة', avatar: '👥', status: 'نشط الآن', msgs: []}];
+        db.ref('online_chats/1001').set(chats[0]);
+      }
+      renderChatList();
+      if(activeChatId) renderMessages();
+    });
+
+    // إعداد المظهر (ليلي / نهاري)
+    (function initTheme(){
+      const savedTheme = localStorage.getItem('oussama_theme');
+      if(savedTheme){
+        document.documentElement.setAttribute('data-theme', savedTheme);
+        themeBtn.textContent = savedTheme==='dark'?'☀️':'🌙';
+      }else{
+        themeBtn.textContent = '🌙';
+      }
+    })();
+
+    const emojis = ['😂','💔','🙂','🥰','😍','🇩🇿','❤','😭','😥','😁','😅','🌹','🖕','🥹','🙄','😨','🤢','😺','👆🏻','👍🏻','🫶🏻','🫂'];
+    emojiPicker.innerHTML = emojis.map(e=>`<div class="emoji">${e}</div>`).join('');
+    reactionBar.innerHTML = ['❤','😂','😥','😮','😭','😍'].map(e=>`<div class="reaction-btn">${e}</div>`).join('');
+
+    document.addEventListener('contextmenu', e => e.preventDefault());
+    document.addEventListener('dragstart', e => { if(e.target.tagName === 'IMG') e.preventDefault(); });
+
+    function renderChatList(){
+      const q = searchInput.value.toLowerCase();
+      chatListEl.innerHTML = chats.filter(c=>c.name.toLowerCase().includes(q)).map(c=>{
+        const last = c.msgs[c.msgs.length-1];
+        const lastText = last? (last.img? '📷 صورة' : `${last.sender}: ${last.text}`) : 'لا توجد رسائل';
+        const time = last? new Date(last.time).toLocaleTimeString('ar',{hour:'2-digit',minute:'2-digit'}) : '';
+        return `
+          <div class="chat-item ${activeChatId===c.id?'active':''}" data-id="${c.id}">
+            <div class="delete-btn">حذف</div>
+            <div class="avatar">${c.avatar}</div>
+            <div class="info">
+              <div class="name">${c.name}</div>
+              <div class="last">${lastText}</div>
+            </div>
+            <div class="time">${time}</div>
+          </div>
+        `;
+      }).join('');
+
+      document.querySelectorAll('.chat-item').forEach(el=>{
+        const id = +el.dataset.id;
+        el.querySelector('.info').onclick = ()=>openChat(id);
+
+        el.querySelector('.delete-btn').onclick = (e)=>{
+          e.stopPropagation();
+          if(confirm('حذف المحادثة من جهازك ومن السيرفر نهائياً؟')){
+            db.ref('online_chats/' + id).remove();
+            if(activeChatId===id){
+              activeChatId=null;
+              chatBodyEl.innerHTML='<div style="margin:auto;color:var(--muted)">اختر محادثة</div>';
+              headerName.textContent='اختر محادثة';
+              headerAvatar.textContent='A';
+            }
+          }
+        };
+
+        let pressTimer;
+        const startPress = ()=>{
+          pressTimer = setTimeout(()=>{
+            document.querySelectorAll('.chat-item.show-delete').forEach(it=>it.classList.remove('show-delete'));
+            el.classList.add('show-delete');
+          },500);
+        };
+        const cancelPress = ()=>clearTimeout(pressTimer);
+
+        el.addEventListener('mousedown',startPress);
+        el.addEventListener('mouseup',cancelPress);
+        el.addEventListener('mouseleave',cancelPress);
+        el.addEventListener('touchstart',startPress,{passive:true});
+        el.addEventListener('touchend',cancelPress);
+        el.addEventListener('touchmove',cancelPress);
+      });
+    }
+
+    document.addEventListener('click',e=>{
+      if(!e.target.closest('.chat-item')){
+        document.querySelectorAll('.chat-item.show-delete').forEach(it=>it.classList.remove('show-delete'));
+      }
+      if(!e.target.closest('.msg') &&!reactionBar.contains(e.target)){
+        document.querySelectorAll('.msg.show-delete').forEach(m=>m.classList.remove('show-delete'));
+        reactionBar.classList.remove('show');
+        longPressMsgIndex = null;
+      }
+    });
+
+    function openChat(id){
+      activeChatId = id;
+      const chat = chats.find(c=>c.id===id);
+      if(!chat) return;
+      headerName.textContent = chat.name;
+      headerAvatar.textContent = chat.avatar;
+      headerStatus.textContent = chat.status || 'أونلاين';
+      document.querySelectorAll('.chat-item.show-delete').forEach(it=>it.classList.remove('show-delete'));
+      renderChatList();
+      renderMessages();
+      sidebar.classList.remove('open');
+    }
+
+    function renderMessages(){
+      const chat = chats.find(c=>c.id===activeChatId);
+      if(!chat){chatBodyEl.innerHTML='<div style="margin:auto;color:var(--muted)">اختر محادثة</div>'; return;}
+      
+      chatBodyEl.innerHTML = chat.msgs.map((m,i)=>{
+        const cls = m.sender === myName ? 'me' : 'other';
+        const time = new Date(m.time).toLocaleTimeString('ar',{hour:'2-digit',minute:'2-digit'});
+        const img = m.img? `<img src="${m.img}" data-img="${m.img}">` : '';
+        const reactionBubble = m.myReaction? `<div class="msg-reaction">${m.myReaction}</div>` : '';
+        const senderTitle = cls === 'other' ? `<div class="msg-sender">${m.sender}</div>` : '';
+
+        return `<div class="msg ${cls}" data-index="${i}" data-msgid="${m.id}">
+          <button class="msg-delete" onclick="deleteMessage('${m.id}');event.stopPropagation()">🗑️ حذف</button>
+          ${senderTitle}
+          ${m.text||''}${img}<div class="time">${time}</div>${reactionBubble}
+        </div>`;
+      }).join('');
+      chatBodyEl.scrollTop = chatBodyEl.scrollHeight;
+      
+      chatBodyEl.querySelectorAll('img[data-img]').forEach(img=>{
+        img.onclick = ()=>{imgModalSrc.src=img.src; imgModal.classList.add('show')}
+      });
+
+      chatBodyEl.querySelectorAll('.msg').forEach(msgEl=>{
+        let pressTimer;
+        const startPress = (e)=>{
+          e.stopPropagation();
+          pressTimer = setTimeout(()=>{
+            document.querySelectorAll('.msg.show-delete').forEach(m=>m.classList.remove('show-delete'));
+            msgEl.classList.add('show-delete');
+            longPressMsgIndex = +msgEl.dataset.index;
+            reactionBar.classList.add('show');
+          },500);
+        };
+        const cancelPress = ()=>clearTimeout(pressTimer);
+        msgEl.addEventListener('mousedown',startPress);
+        msgEl.addEventListener('mouseup',cancelPress);
+        msgEl.addEventListener('mouseleave',cancelPress);
+        msgEl.addEventListener('touchstart',startPress,{passive:true});
+        msgEl.addEventListener('touchend',cancelPress);
+        msgEl.addEventListener('touchmove',cancelPress);
+      });
+    }
+
+    window.deleteMessage = function(msgId){
+      if(!activeChatId || !msgId) return;
+      db.ref('online_chats/' + activeChatId + '/msgs/' + msgId).remove();
+      reactionBar.classList.remove('show');
+      longPressMsgIndex = null;
+    }
+
+    reactionBar.onclick = e=>{
+      if(!e.target.classList.contains('reaction-btn') || longPressMsgIndex===null) return;
+      const chat = chats.find(c=>c.id===activeChatId);
+      const msg = chat.msgs[longPressMsgIndex];
+      const emo = e.target.textContent;
+      const newReaction = msg.myReaction === emo ? '' : emo;
+      
+      db.ref('online_chats/' + activeChatId + '/msgs/' + msg.id).update({
+        myReaction: newReaction
+      });
+
+      reactionBar.classList.remove('show');
+      document.querySelectorAll('.msg.show-delete').forEach(m=>m.classList.remove('show-delete'));
+      longPressMsgIndex = null;
+    };
+
+    function sendMessage(){
+      if(!activeChatId) return;
+      const text = msgInput.value.trim();
+      if(!text) return;
+      
+      db.ref('online_chats/' + activeChatId + '/msgs').push({
+        sender: myName,
+        text: text,
+        time: Date.now(),
+        myReaction: ''
+      });
+      
+      msgInput.value='';
+    }
+
+    fileInput.onchange = e=>{
+      const file = e.target.files[0];
+      if(!file ||!activeChatId) return;
+      if(file.size > 1024 * 1024) { 
+        alert("الرجاء اختيار صورة أصغر من 1 ميجابايت.");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = ()=>{
+        db.ref('online_chats/' + activeChatId + '/msgs').push({
+          sender: myName,
+          img: reader.result,
+          time: Date.now(),
+          myReaction: ''
+        });
+      };
+      reader.readAsDataURL(file);
+    }
+
+    sendBtn.onclick = sendMessage;
+    msgInput.onkeydown = e=>{if(e.key==='Enter') sendMessage()};
+    emojiBtn.onclick = ()=>emojiPicker.classList.toggle('show');
+    emojiPicker.onclick = e=>{if(e.target.classList.contains('emoji')){msgInput.value+=e.target.textContent; msgInput.focus()}};
+    attachBtn.onclick = ()=>fileInput.click();
+    searchInput.oninput = renderChatList;
+
+    themeBtn.onclick = ()=>{
+      const isDark = document.documentElement.getAttribute('data-theme')==='dark';
+      const newTheme = isDark?'light':'dark';
+      document.documentElement.setAttribute('data-theme', newTheme);
+      localStorage.setItem('oussama_theme', newTheme);
+      themeBtn.textContent = newTheme==='dark'?'☀️':'🌙';
+    }
+
+    newChatBtn.onclick = ()=>{
+      const name = prompt('اسم الغرفة أو المحادثة الجديدة:');
+      if(!name) return;
+      const id = Date.now();
+      const newChat = {id, name, avatar: name[0].toUpperCase(), status: 'نشط الآن'};
+      db.ref('online_chats/' + id).set(newChat);
+      activeChatId = id;
+    }
+
+    menuBtn.onclick = ()=>sidebar.classList.toggle('open');
+    imgModal.onclick = ()=>imgModal.classList.remove('show');
+
+    document.addEventListener('click',e=>{
+      if(!emojiPicker.contains(e.target) && e.target!==emojiBtn) emojiPicker.classList.remove('show');
+    });
+
+    if(window.innerWidth<768) menuBtn.style.display='block';
+  </script>
+</body>
+</html>
