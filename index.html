@@ -1,436 +1,460 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Oussama Chat Online</title>
-  <!-- استدعاء مكتبات Firebase الاصدار المتوافق مع تطبيقك -->
-  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
-  <style>
-    :root {
-      --bg: #ffffff; --sb-bg: #f5f7fb; --border: #e2e8f0; --text: #0f172a;
-      --muted: #64748b; --primary: #22c55e; --primary-hover: #16a34a;
-      --chat-bg: #f8fafc; --msg-me: #dcfce7; --msg-other: #ffffff;
-      --active-item: #e2e8f0; --shadow: rgba(0,0,0,0.05);
-    }
-    [data-theme="dark"] {
-      --bg: #1e293b; --sb-bg: #0f172a; --border: #334155; --text: #f8fafc;
-      --muted: #94a3b8; --primary: #22c55e; --primary-hover: #16a34a;
-      --chat-bg: #0f172a; --msg-me: #15803d; --msg-other: #334155;
-      --active-item: #334155; --shadow: rgba(0,0,0,0.2);
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
-    body { display: flex; height: 100vh; background: var(--bg); color: var(--text); overflow: hidden; }
-    #sidebar { width: 320px; background: var(--sb-bg); border-left: 1px solid var(--border); display: flex; flex-direction: column; transition: transform 0.3s ease; z-index: 10; }
-    .sb-header { padding: 15px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
-    .sb-header h2 { font-size: 1.2rem; }
-    .sb-actions { display: flex; gap: 10px; }
-    .sb-btn { background: none; border: none; font-size: 1.3rem; cursor: pointer; color: var(--text); padding: 5px; border-radius: 5px; }
-    .sb-btn:hover { background: var(--border); }
-    .search-box { padding: 10px 15px; }
-    .search-box input { width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 20px; background: var(--bg); color: var(--text); outline: none; }
-    #chatList { flex: 1; overflow-y: auto; }
-    .chat-item { display: flex; align-items: center; padding: 12px 15px; border-bottom: 1px solid var(--border); cursor: pointer; position: relative; overflow: hidden; transition: background 0.2s; }
-    .chat-item:hover, .chat-item.active { background: var(--active-item); }
-    .chat-item .avatar { width: 45px; height: 45px; border-radius: 50%; background: var(--primary); color: white; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; font-weight: bold; margin-left: 12px; }
-    .chat-item .info { flex: 1; min-width: 0; }
-    .chat-item .info .name { font-weight: bold; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .chat-item .info .last { font-size: 0.85rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .chat-item .time { font-size: 0.75rem; color: var(--muted); align-self: flex-start; margin-top: 3px; }
-    .chat-item .delete-btn { position: absolute; right: -80px; top: 0; bottom: 0; width: 70px; background: #ef4444; color: white; display: flex; align-items: center; justify-content: center; font-size: 0.9rem; font-weight: bold; transition: right 0.3s ease; }
-    .chat-item.show-delete .delete-btn { right: 0; }
-    #chatArea { flex: 1; display: flex; flex-direction: column; background: var(--chat-bg); position: relative; }
-    #mainHeader { padding: 12px 15px; background: var(--bg); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; box-shadow: 0 1px 3px var(--shadow); }
-    .header-info { display: flex; align-items: center; gap: 12px; }
-    .header-info .avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--border); display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 1.1rem; }
-    .header-info .name-status .name { font-weight: bold; font-size: 1rem; }
-    .header-info .name-status .status { font-size: 0.75rem; color: var(--primary); }
-    #chatBody { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
-    .msg { max-width: 70%; padding: 10px 14px; border-radius: 15px; font-size: 0.95rem; line-height: 1.4; position: relative; word-break: break-word; box-shadow: 0 1px 2px var(--shadow); transition: transform 0.2s; }
-    .msg.me { background: var(--msg-me); align-self: flex-start; border-top-right-radius: 2px; }
-    .msg.other { background: var(--msg-other); align-self: flex-end; border-top-left-radius: 2px; color: var(--text); }
-    .msg img { max-width: 100%; border-radius: 10px; margin-top: 5px; cursor: pointer; display: block; }
-    .msg .time { font-size: 0.7rem; color: var(--muted); text-align: left; margin-top: 4px; }
-    .msg-sender { font-size: 0.75rem; font-weight: bold; color: var(--primary); margin-bottom: 3px; }
-    .msg-reaction { position: absolute; bottom: -10px; left: 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 1px 5px; font-size: 0.8rem; box-shadow: 0 1px 3px var(--shadow); }
-    .msg-delete { position: absolute; top: -35px; right: 50%; transform: translateX(50%); background: #ef4444; color: white; border: none; padding: 5px 10px; border-radius: 5px; font-size: 0.8rem; cursor: pointer; display: none; z-index: 5; white-space: nowrap; }
-    .msg.show-delete .msg-delete { display: block; }
-    #inputArea { padding: 12px 15px; background: var(--bg); border-top: 1px solid var(--border); display: flex; align-items: center; gap: 10px; }
-    .input-wrapper { flex: 1; position: relative; display: flex; align-items: center; background: var(--sb-bg); border: 1px solid var(--border); border-radius: 24px; padding: 0 8px; }
-    #msgInput { flex: 1; border: none; background: none; padding: 10px 8px; font-size: 0.95rem; color: var(--text); outline: none; }
-    .input-btn { background: none; border: none; font-size: 1.3rem; cursor: pointer; color: var(--muted); padding: 6px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
-    .input-btn:hover { color: var(--text); background: var(--border); }
-    #sendBtn { background: var(--primary); color: white; width: 40px; height: 40px; border-radius: 50%; border: none; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; cursor: pointer; transition: background 0.2s; }
-    #sendBtn:hover { background: var(--primary-hover); }
-    #emojiPicker { position: absolute; bottom: 70px; right: 15px; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 10px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); z-index: 20; display: none; max-height: 200px; overflow-y: auto; }
-    #emojiPicker.show { display: grid; }
-    #emojiPicker .emoji { font-size: 1.4rem; cursor: pointer; text-align: center; padding: 3px; border-radius: 5px; }
-    #emojiPicker .emoji:hover { background: var(--border); }
-    #reactionBar { position: absolute; bottom: 75px; left: 50%; transform: translateX(-50%) scale(0.9); background: var(--bg); border: 1px solid var(--border); border-radius: 30px; padding: 6px 12px; display: flex; gap: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.2); z-index: 25; opacity: 0; pointer-events: none; transition: transform 0.2s, opacity 0.2s; }
-    #reactionBar.show { opacity: 1; pointer-events: auto; transform: translateX(-50%) scale(1); }
-    .reaction-btn { font-size: 1.4rem; cursor: pointer; transition: transform 0.1s; }
-    .reaction-btn:hover { transform: scale(1.3); }
-    #menuBtn { display: none; font-size: 1.4rem; background: none; border: none; color: var(--text); cursor: pointer; }
-    #imgModal { position: fixed; top:0; left:0; width:100vw; height:100vh; background:rgba(0,0,0,0.9); display:flex; align-items:center; justify-content:center; z-index:100; opacity:0; pointer-events:none; transition:opacity 0.2s; }
-    #imgModal.show { opacity:1; pointer-events:auto; }
-    #imgModal img { max-width:90%; max-height:90%; border-radius:5px; }
-    @media (max-width: 768px) {
-      #sidebar { position: absolute; right: 0; top: 0; bottom: 0; transform: translateX(100%); }
-      #sidebar.open { transform: translateX(0); }
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Oussama Chat Online</title>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+<style>
+:root {--bg:#fff;--sb-bg:#f5f7fb;--border:#e2e8f0;--text:#0f172a;--muted:#64748b;--primary:#22c55e;--primary-hover:#16a34a;--chat-bg:#f8fafc;--msg-me:#dcfce7;--msg-other:#fff;--active-item:#e2e8f0;--shadow:rgba(0,0,0,0.05);--danger:#ef4444;--card-border:#d1d9e6}
+[data-theme="dark"]{--bg:#1e293b;--sb-bg:#0f172a;--border:#334155;--text:#f8fafc;--muted:#94a3b8;--primary:#22c55e;--primary-hover:#16a34a;--chat-bg:#0f172a;--msg-me:#15803d;--msg-other:#334155;--active-item:#334155;--shadow:rgba(0,0,0,0.2);--card-border:#2a3447}
+*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,sans-serif;-webkit-tap-highlight-color:transparent}
+body{display:flex;height:100vh;background:var(--bg);color:var(--text);overflow:hidden}
+#sidebar{width:320px;background:var(--sb-bg);border-left:1px solid var(--border);display:flex;flex-direction:column;transition:transform.3s ease;z-index:10;padding:8px}
+.sb-header{padding:15px 8px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.sb-header h2{font-size:1.2rem}
+.sb-actions{display:flex;gap:10px;position:relative}
+.sb-btn{background:none;border:none;font-size:1.3rem;cursor:pointer;color:var(--text);padding:5px;border-radius:5px}
+.sb-btn:hover{background:var(--border)}
+#keyMenu,#plusMenu{position:absolute;top:40px;left:0;background:var(--bg);border:1px solid var(--border);border-radius:8px;box-shadow:0 4px 12px var(--shadow);display:none;flex-direction:column;min-width:180px;z-index:30}
+#keyMenu.show,#plusMenu.show{display:flex}
+#keyMenu button,#plusMenu button{background:none;border:none;padding:10px 15px;text-align:right;font-size:.9rem;color:var(--text);cursor:pointer}
+#keyMenu button:hover,#plusMenu button:hover{background:var(--active-item)}
+.search-box{padding:10px 8px}
+.search-box input{width:100%;padding:10px;border:1px solid var(--border);border-radius:20px;background:var(--bg);color:var(--text);outline:none}
+#chatList{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:6px 0}
+.chat-item{position:relative;display:flex;align-items:center;height:74px;cursor:pointer;overflow:hidden;background:var(--sb-bg);margin:0 4px;border-radius:14px;border:1px solid var(--card-border);box-shadow:0 1px 3px rgba(0,0,0,0.04)}
+.chat-item.info{position:absolute;inset:0;display:flex;align-items:center;padding:14px 15px;background:var(--sb-bg);z-index:2;transition:transform.2s ease;touch-action:pan-y;border-radius:14px}
+.chat-item:hover.info,.chat-item.active.info{background:var(--active-item);border-color:var(--primary)}
+.chat-item.avatar{width:50px;height:50px;border-radius:50%;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;font-size:1.4rem;font-weight:bold;margin-left:12px;flex-shrink:0}
+.chat-item.avatar.group-avatar{background:#15803d;font-size:1.8rem}
+.chat-item.text{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.chat-item.text.name{font-weight:600;font-size:1rem;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-item.text.name.group-name{font-weight:800;font-size:1.25rem;color:var(--text);padding:0}
+.chat-item.text.last{font-size:.85rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-item.text.last.group-last{font-size:.8rem;padding:0}
+.chat-item.delete-btn{position:absolute;left:0;top:0;bottom:0;width:50px;background:var(--danger);color:#fff;display:flex;align-items:center;justify-content:center;font-size:1.4rem;z-index:1;border-radius:14px 0 0 14px}
+.group-sender{color:var(--primary);font-weight:600;margin-left:4px}
+#chatArea{flex:1;display:flex;flex-direction:column;background:var(--chat-bg);position:relative}
+#mainHeader{padding:12px 15px;background:var(--bg);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;box-shadow:0 1px 3px var(--shadow)}
+.header-info{display:flex;align-items:center;gap:12px}
+.header-info.avatar{width:40px;height:40px;border-radius:50%;background:var(--border);display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:1.1rem}
+.header-info.name-status.name{font-weight:bold;font-size:1rem}
+.header-info.name-status.status{font-size:.75rem;color:var(--primary)}
+#chatBody{flex:1;padding:20px;overflow-y:auto;display:flex;flex-direction:column;gap:12px;user-select:none;-webkit-user-select:none}
+.msg{max-width:70%;padding:10px 14px;border-radius:15px;font-size:.95rem;line-height:1.4;position:relative;word-break:break-word;box-shadow:0 1px 2px var(--shadow);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;margin:0 8px}
+.msg.me{background:var(--msg-me);align-self:flex-start;border-top-right-radius:2px}
+.msg.other{background:var(--msg-other);align-self:flex-end;border-top-left-radius:2px;color:var(--text)}
+.msg img{max-width:100%;border-radius:10px;margin-top:5px;cursor:pointer;display:block}
+.msg.time{font-size:.7rem;color:var(--muted);text-align:left;margin-top:4px}
+.msg-sender{font-size:.75rem;font-weight:bold;color:var(--primary);margin-bottom:3px}
+.msg-reaction{position:absolute;bottom:-10px;left:10px;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:1px 5px;font-size:.8rem;box-shadow:0 1px 3px var(--shadow)}
+.msg-delete{position:absolute;top:-35px;right:50%;transform:translateX(50%);background:var(--danger);color:#fff;border:none;padding:5px 10px;border-radius:5px;font-size:.8rem;cursor:pointer;display:none;z-index:5;white-space:nowrap}
+.msg.show-delete.msg-delete{display:block}
+#inputArea{padding:12px 15px;background:var(--bg);border-top:1px solid var(--border);display:flex;align-items:center;gap:10px}
+.input-wrapper{flex:1;position:relative;display:flex;align-items:center;background:var(--sb-bg);border:1px solid var(--border);border-radius:24px;padding:0 8px}
+#msgInput{flex:1;border:none;background:none;padding:10px 8px;font-size:.95rem;color:var(--text);outline:none}
+.input-btn{background:none;border:none;font-size:1.3rem;cursor:pointer;color:var(--muted);padding:6px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.input-btn:hover{color:var(--text);background:var(--border)}
+#sendBtn{background:var(--primary);color:#fff;width:40px;height:40px;border-radius:50%;border:none;display:flex;align-items:center;justify-content:center;font-size:1.2rem;cursor:pointer}
+#sendBtn:hover{background:var(--primary-hover)}
+#emojiPicker{position:absolute;bottom:70px;right:15px;background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:10px;display:grid;grid-template-columns:repeat(6,1fr);gap:8px;box-shadow:0 4px 12px rgba(0,0,0,.15);z-index:20;display:none;max-height:200px;overflow-y:auto}
+#emojiPicker.show{display:grid}
+#emojiPicker.emoji{font-size:1.4rem;cursor:pointer;text-align:center;padding:3px;border-radius:5px}
+#emojiPicker.emoji:hover{background:var(--border)}
+#reactionBar{position:absolute;bottom:75px;left:50%;transform:translateX(-50%) scale(.9);background:var(--bg);border:1px solid var(--border);border-radius:30px;padding:6px 12px;display:flex;gap:10px;box-shadow:0 4px 15px rgba(0,0,0,.2);z-index:25;opacity:0;pointer-events:none;transition:transform.2s,opacity.2s}
+#reactionBar.show{opacity:1;pointer-events:auto;transform:translateX(-50%) scale(1)}
+.reaction-btn{font-size:1.4rem;cursor:pointer;transition:transform.1s}
+.reaction-btn:hover{transform:scale(1.3)}
+#menuBtn{display:none;font-size:1.4rem;background:none;border:none;color:var(--text);cursor:pointer}
+#imgModal{position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(0,0,0,.9);display:flex;align-items:center;justify-content:center;z-index:100;opacity:0;pointer-events:none;transition:opacity.2s}
+#imgModal.show{opacity:1;pointer-events:auto}
+#imgModal img{max-width:90%;max-height:90%;border-radius:5px}
+#settingsModal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:200}
+#settingsModal.show{display:flex}
+#settingsBox{background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:20px;width:300px;box-shadow:0 8px 24px var(--shadow)}
+#settingsBox h3{margin-bottom:12px;font-size:1.1rem}
+#settingsBox input{width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--sb-bg);color:var(--text);margin-bottom:12px;outline:none}
+#settingsBox.btns{display:flex;gap:8px;justify-content:flex-end}
+#settingsBox button{padding:8px 14px;border:none;border-radius:6px;cursor:pointer;font-size:.9rem}
+#saveNameBtn{background:var(--primary);color:#fff}
+#saveNameBtn:hover{background:var(--primary-hover)}
+#cancelNameBtn{background:var(--border);color:var(--text)}
+
+ /* مودال إنشاء مجموعة */
+#groupModal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:300;backdrop-filter:blur(4px)}
+#groupModal.show{display:flex;animation:fadeIn.2s ease}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+#groupBox{background:var(--bg);border:1px solid var(--border);border-radius:16px;padding:24px;width:340px;box-shadow:0 12px 32px rgba(0,0,0,.25);transform:scale(.95);animation:scaleIn.2s ease}
+@keyframes scaleIn{from{transform:scale(.95)}to{transform:scale(1)}}
+#groupBox.icon{font-size:2.5rem;text-align:center;margin-bottom:12px}
+#groupBox h3{font-size:1.2rem;text-align:center;margin-bottom:16px;color:var(--text)}
+#groupBox input{width:100%;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--sb-bg);color:var(--text);margin-bottom:16px;outline:none;font-size:1rem}
+#groupBox input:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(34,197,94,.1)}
+#groupBox.btns{display:flex;gap:10px}
+#groupBox.btns button{flex:1;padding:11px;border:none;border-radius:8px;cursor:pointer;font-size:.95rem;font-weight:600;transition:all.2s}
+#groupCancelBtn{background:var(--border);color:var(--text)}
+#groupCancelBtn:hover{background:var(--muted);color:var(--bg)}
+#groupCreateBtn{background:var(--primary);color:#fff}
+#groupCreateBtn:hover{background:var(--primary-hover)}
+#groupCreateBtn:disabled{opacity:.5;cursor:not-allowed}
+
+@media (max-width:768px){#sidebar{position:absolute;right:0;top:0;bottom:0;transform:translateX(100%)}#sidebar.open{transform:translateX(0)}#menuBtn{display:block}}
+</style>
 </head>
 <body>
+<div id="sidebar">
+<div class="sb-header">
+<h2>المحادثات</h2>
+<div class="sb-actions">
+<div style="position:relative">
+<button class="sb-btn" id="plusBtn" title="جديد">➕</button>
+<div id="plusMenu">
+<button id="createGroupBtn">إنشاء دردشة جماعية</button>
+</div>
+</div>
+<button class="sb-btn" id="settingsBtn" title="الإعدادات">⚙️</button>
+<div style="position:relative">
+<button class="sb-btn" id="joinChatBtn" title="غرفة برمز">🔑</button>
+<div id="keyMenu">
+<button id="createPrivateBtn">إنشاء غرفة خاصة</button>
+<button id="searchPrivateBtn">البحث عن غرفة</button>
+</div>
+</div>
+<button class="sb-btn" id="themeBtn" title="تغيير المظهر">🌙</button>
+</div>
+</div>
+<div class="search-box"><input type="text" id="searchInput" placeholder="ابحث عن محادثة..."></div>
+<div id="chatList"></div>
+</div>
+<div id="chatArea">
+<div id="mainHeader">
+<div class="header-info">
+<button id="menuBtn">☰</button>
+<div class="avatar" id="headerAvatar">A</div>
+<div class="name-status"><div class="name" id="headerName">اختر محادثة</div><div class="status" id="headerStatus">نشط الآن</div></div>
+</div>
+<div class="avatar" id="myAvatar" style="background:var(--primary);color:white" title="حسابي">أ</div>
+</div>
+<div id="chatBody"><div style="margin:auto;color:var(--muted)">اختر محادثة من القائمة لتبدأ المحادثة أونلاين</div></div>
+<div id="reactionBar"></div>
+<div id="inputArea">
+<div class="input-wrapper">
+<button class="input-btn" id="emojiBtn">😊</button>
+<input type="text" id="msgInput" placeholder="اكتب رسالة..." autocomplete="off">
+<button class="input-btn" id="attachBtn">📷</button>
+<input type="file" id="fileInput" accept="image/*" style="display:none">
+</div>
+<button id="sendBtn">➤</button>
+<div id="emojiPicker"></div>
+</div>
+</div>
+<div id="imgModal"><img id="imgModalSrc" src="" alt="عرض صورة"></div>
 
-  <!-- القائمة الجانبية للمحادثات -->
-  <div id="sidebar">
-    <div class="sb-header">
-      <h2>المحادثات</h2>
-      <div class="sb-actions">
-        <button class="sb-btn" id="newChatBtn" title="غرفة جديدة">➕</button>
-        <button class="sb-btn" id="themeBtn" title="تغيير المظهر">🌙</button>
-      </div>
+<div id="settingsModal">
+  <div id="settingsBox">
+    <h3>الإعدادات</h3>
+    <input type="text" id="nameInput" placeholder="ادخل اسمك الجديد">
+    <div class="btns">
+      <button id="cancelNameBtn">إلغاء</button>
+      <button id="saveNameBtn">حفظ</button>
     </div>
-    <div class="search-box">
-      <input type="text" id="searchInput" placeholder="ابحث عن محادثة...">
-    </div>
-    <div id="chatList"></div>
   </div>
+</div>
 
-  <!-- منطقة الدردشة الرئيسية -->
-  <div id="chatArea">
-    <div id="mainHeader">
-      <div class="header-info">
-        <button id="menuBtn">☰</button>
-        <div class="avatar" id="headerAvatar">A</div>
-        <div class="name-status">
-          <div class="name" id="headerName">اختر محادثة</div>
-          <div class="status" id="headerStatus">نشط الآن</div>
-        </div>
-      </div>
-      <div class="avatar" id="myAvatar" style="background:var(--primary); color:white;" title="حسابي">أ</div>
-    </div>
-
-    <div id="chatBody">
-      <div style="margin: auto; color: var(--muted)">اختر محادثة من القائمة لتبدأ المحادثة أونلاين</div>
-    </div>
-
-    <!-- شريط التفاعلات (الإيموجي على الرسالة) -->
-    <div id="reactionBar"></div>
-
-    <div id="inputArea">
-      <div class="input-wrapper">
-        <button class="input-btn" id="emojiBtn">😊</button>
-        <input type="text" id="msgInput" placeholder="اكتب رسالة..." autocomplete="off">
-        <button class="input-btn" id="attachBtn">📷</button>
-        <input type="file" id="fileInput" accept="image/*" style="display: none;">
-      </div>
-      <button id="sendBtn">➤</button>
-      <div id="emojiPicker"></div>
+<!-- مودال إنشاء مجموعة -->
+<div id="groupModal">
+  <div id="groupBox">
+    <div class="icon">👥</div>
+    <h3>إنشاء دردشة جماعية</h3>
+    <input type="text" id="groupNameInput" placeholder="اكتب اسم المجموعة..." maxlength="30">
+    <div class="btns">
+      <button id="groupCancelBtn">إلغاء</button>
+      <button id="groupCreateBtn" disabled>إنشاء</button>
     </div>
   </div>
+</div>
 
-  <!-- شاشة عرض الصور الكبيرة -->
-  <div id="imgModal"><img id="imgModalSrc" src="" alt="عرض صورة"></div>
+<script>
+const firebaseConfig={apiKey:"AIzaSyBwYBpUXh-NpxyLxIwW6-9Qw_f6xlrpOf8",authDomain:"oussama-chat-a6bf3.firebaseapp.com",databaseURL:"https://oussama-chat-a6bf3-default-rtdb.firebaseio.com",projectId:"oussama-chat-a6bf3",storageBucket:"oussama-chat-a6bf3.firebasestorage.app",messagingSenderId:"1015879634121",appId:"1:1015879634121:web:db8c8e765dbc118a1ed118",measurementId:"G-KC7H665F0Q"};
+firebase.initializeApp(firebaseConfig);
+const db=firebase.database();
 
-  <!-- السكريبت البرمجي المشغل للمزامنة أونلاين -->
-  <script>
-    // تم دمج كود مشروع أسامة الجديد بنجاح هنا بالأسفل 👇
-    const firebaseConfig = {
-      apiKey: "AIzaSyBwYBpUXh-NpxyLxIwW6-9Qw_f6xlrpOf8",
-      authDomain: "oussama-chat-a6bf3.firebaseapp.com",
-      databaseURL: "https://oussama-chat-a6bf3-default-rtdb.firebaseio.com", // تم استنتاجها تلقائياً لتتصل بقاعدة بياناتك
-      projectId: "oussama-chat-a6bf3",
-      storageBucket: "oussama-chat-a6bf3.firebasestorage.app",
-      messagingSenderId: "1015879634121",
-      appId: "1:1015879634121:web:db8c8e765dbc118a1ed118",
-      measurementId: "G-KC7H665F0Q"
-    };
+let myName=localStorage.getItem('oussama_chat_user_name');
+if(!myName){myName=prompt("أهلاً بك! الرجاء إدخال اسمك لتبدأ الدردشة:")||"مستخدم مجهول";localStorage.setItem('oussama_chat_user_name',myName)}
+document.getElementById('myAvatar').textContent=myName[0].toUpperCase();
 
-    // تشغيل الفايربيز والاتصال بقاعدة البيانات
-    firebase.initializeApp(firebaseConfig);
-    const db = firebase.database();
+const chatListEl=document.getElementById('chatList'),chatBodyEl=document.getElementById('chatBody'),msgInput=document.getElementById('msgInput'),sendBtn=document.getElementById('sendBtn'),headerName=document.getElementById('headerName'),headerAvatar=document.getElementById('headerAvatar'),headerStatus=document.getElementById('headerStatus'),emojiBtn=document.getElementById('emojiBtn'),emojiPicker=document.getElementById('emojiPicker'),attachBtn=document.getElementById('attachBtn'),fileInput=document.getElementById('fileInput'),themeBtn=document.getElementById('themeBtn'),plusBtn=document.getElementById('plusBtn'),plusMenu=document.getElementById('plusMenu'),createGroupBtn=document.getElementById('createGroupBtn'),joinChatBtn=document.getElementById('joinChatBtn'),keyMenu=document.getElementById('keyMenu'),createPrivateBtn=document.getElementById('createPrivateBtn'),searchPrivateBtn=document.getElementById('searchPrivateBtn'),searchInput=document.getElementById('searchInput'),menuBtn=document.getElementById('menuBtn'),sidebar=document.getElementById('sidebar'),imgModal=document.getElementById('imgModal'),imgModalSrc=document.getElementById('imgModalSrc'),reactionBar=document.getElementById('reactionBar');
+const settingsBtn=document.getElementById('settingsBtn'),settingsModal=document.getElementById('settingsModal'),nameInput=document.getElementById('nameInput'),saveNameBtn=document.getElementById('saveNameBtn'),cancelNameBtn=document.getElementById('cancelNameBtn');
 
-    // طلب اسم المستخدم عند الدخول لأول مرة وحفظه في ذاكرة الهاتف
-    let myName = localStorage.getItem('oussama_chat_user_name');
-    if(!myName){
-      myName = prompt("أهلاً بك! الرجاء إدخال اسمك لتبدأ الدردشة:") || "مستخدم مجهول";
-      localStorage.setItem('oussama_chat_user_name', myName);
-    }
-    document.getElementById('myAvatar').textContent = myName[0].toUpperCase();
+// مودال المجموعة
+const groupModal=document.getElementById('groupModal'),groupNameInput=document.getElementById('groupNameInput'),groupCancelBtn=document.getElementById('groupCancelBtn'),groupCreateBtn=document.getElementById('groupCreateBtn');
 
-    const chatListEl = document.getElementById('chatList');
-    const chatBodyEl = document.getElementById('chatBody');
-    const msgInput = document.getElementById('msgInput');
-    const sendBtn = document.getElementById('sendBtn');
-    const headerName = document.getElementById('headerName');
-    const headerAvatar = document.getElementById('headerAvatar');
-    const headerStatus = document.getElementById('headerStatus');
-    const emojiBtn = document.getElementById('emojiBtn');
-    const emojiPicker = document.getElementById('emojiPicker');
-    const attachBtn = document.getElementById('attachBtn');
-    const fileInput = document.getElementById('fileInput');
-    const themeBtn = document.getElementById('themeBtn');
-    const newChatBtn = document.getElementById('newChatBtn');
-    const searchInput = document.getElementById('searchInput');
-    const menuBtn = document.getElementById('menuBtn');
-    const sidebar = document.getElementById('sidebar');
-    const imgModal = document.getElementById('imgModal');
-    const imgModalSrc = document.getElementById('imgModalSrc');
-    const reactionBar = document.getElementById('reactionBar');
+let chats=[],activeChatId=null,longPressMsgIndex=null;
 
-    let chats = [];
-    let activeChatId = null;
-    let longPressMsgIndex = null;
+db.ref('online_chats').on('value',snap=>{
+const data=snap.val();
+if(data){
+chats=Object.keys(data).map(key=>{
+let c=data[key];
+c.id=Number(key);
+// --- التعديل هنا لجلب البيانات بشكل صحيح ---
+c.msgs = c.msgs ? Object.keys(c.msgs).map(mKey => ({ id: mKey, ...c.msgs[mKey] })) : [];
+// ------------------------------------------
+return c;
+});
+}else{
+chats=[{id:1001,name:'غرفة الدردشة العامة',avatar:'👥',status:'نشط الآن',msgs:[]}];
+db.ref('online_chats/1001').set(chats[0]);
+}
+renderChatList();
+if(activeChatId)renderMessages();
+});
 
-    // الاستماع المباشر للتغييرات في السيرفر
-    db.ref('online_chats').on('value', (snapshot) => {
-      const data = snapshot.val();
-      if(data) {
-        chats = Object.keys(data).map(key => {
-          let c = data[key];
-          c.msgs = c.msgs ? Object.keys(c.msgs).map(mKey => ({id: mKey, ...c.msgs[mKey]})) : [];
-          return c;
-        });
-      } else {
-        // إنشاء الغرفة العامة تلقائياً إذا كان السيرفر فارغ تماماً
-        chats = [{id: 1001, name: 'غرفة الدردشة العامة', avatar: '👥', status: 'نشط الآن', msgs: []}];
-        db.ref('online_chats/1001').set(chats[0]);
-      }
-      renderChatList();
-      if(activeChatId) renderMessages();
-    });
+(function initTheme(){const t=localStorage.getItem('oussama_theme');if(t){document.documentElement.setAttribute('data-theme',t);themeBtn.textContent=t==='dark'?'☀️':'🌙'}else{themeBtn.textContent='🌙'}})();
 
-    // إعداد المظهر (ليلي / نهاري)
-    (function initTheme(){
-      const savedTheme = localStorage.getItem('oussama_theme');
-      if(savedTheme){
-        document.documentElement.setAttribute('data-theme', savedTheme);
-        themeBtn.textContent = savedTheme==='dark'?'☀️':'🌙';
-      }else{
-        themeBtn.textContent = '🌙';
-      }
-    })();
+const emojis=['😂','💔','🙂','🥰','😍','🇩🇿','❤','😭','😥','😁','😅','🌹','🖕','🥹','🙄','😨','🤢','😺','👆🏻','👍🏻','🫶🏻','🫂'];
+emojiPicker.innerHTML=emojis.map(e=>`<div class="emoji">${e}</div>`).join('');
+reactionBar.innerHTML=['❤','😂','😥','😮','😭','😍'].map(e=>`<div class="reaction-btn">${e}</div>`).join('');
 
-    const emojis = ['😂','💔','🙂','🥰','😍','🇩🇿','❤','😭','😥','😁','😅','🌹','🖕','🥹','🙄','😨','🤢','😺','👆🏻','👍🏻','🫶🏻','🫂'];
-    emojiPicker.innerHTML = emojis.map(e=>`<div class="emoji">${e}</div>`).join('');
-    reactionBar.innerHTML = ['❤','😂','😥','😮','😭','😍'].map(e=>`<div class="reaction-btn">${e}</div>`).join('');
+document.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('selectstart',e=>{if(e.target.closest('.msg'))e.preventDefault()});
+document.addEventListener('dragstart',e=>{if(e.target.tagName==='IMG')e.preventDefault()});
 
-    document.addEventListener('contextmenu', e => e.preventDefault());
-    document.addEventListener('dragstart', e => { if(e.target.tagName === 'IMG') e.preventDefault(); });
+function closeAllSwipes(){
+document.querySelectorAll('.chat-item.info').forEach(el=>el.style.transform='translateX(0)');
+}
 
-    function renderChatList(){
-      const q = searchInput.value.toLowerCase();
-      chatListEl.innerHTML = chats.filter(c=>c.name.toLowerCase().includes(q)).map(c=>{
-        const last = c.msgs[c.msgs.length-1];
-        const lastText = last? (last.img? '📷 صورة' : `${last.sender}: ${last.text}`) : 'لا توجد رسائل';
-        const time = last? new Date(last.time).toLocaleTimeString('ar',{hour:'2-digit',minute:'2-digit'}) : '';
-        return `
-          <div class="chat-item ${activeChatId===c.id?'active':''}" data-id="${c.id}">
-            <div class="delete-btn">حذف</div>
-            <div class="avatar">${c.avatar}</div>
-            <div class="info">
-              <div class="name">${c.name}</div>
-              <div class="last">${lastText}</div>
-            </div>
-            <div class="time">${time}</div>
-          </div>
-        `;
-      }).join('');
+function renderChatList(){
+const q=searchInput.value.toLowerCase();
+chatListEl.innerHTML=chats.filter(c=>{
+if(c.isPrivate && c.id!==activeChatId) return false;
+return c.name.toLowerCase().includes(q);
+}).map(c=>{
+const last=c.msgs[c.msgs.length-1];
+const isGroup=c.name==='غرفة الدردشة العامة';
+const showDelete=!isGroup;
 
-      document.querySelectorAll('.chat-item').forEach(el=>{
-        const id = +el.dataset.id;
-        el.querySelector('.info').onclick = ()=>openChat(id);
+let lastText='لا توجد رسائل';
+if(last){
+  if(last.img) lastText='📷 صورة';
+  else if(isGroup) lastText=`<span class="group-sender">${last.sender||'مجهول'}</span>: ${last.text||''}`;
+  else lastText=`${last.sender||'مجهول'}: ${last.text||''}`;
+}
 
-        el.querySelector('.delete-btn').onclick = (e)=>{
-          e.stopPropagation();
-          if(confirm('حذف المحادثة من جهازك ومن السيرفر نهائياً؟')){
-            db.ref('online_chats/' + id).remove();
-            if(activeChatId===id){
-              activeChatId=null;
-              chatBodyEl.innerHTML='<div style="margin:auto;color:var(--muted)">اختر محادثة</div>';
-              headerName.textContent='اختر محادثة';
-              headerAvatar.textContent='A';
-            }
-          }
-        };
+if(isGroup){
+  return`<div class="chat-item" data-id="${c.id}">
+    <div class="info">
+      <div class="avatar group-avatar">👥</div>
+      <div class="text"><div class="name group-name">${c.name}</div><div class="last group-last">${lastText}</div></div>
+    </div>
+  </div>`;
+}
 
-        let pressTimer;
-        const startPress = ()=>{
-          pressTimer = setTimeout(()=>{
-            document.querySelectorAll('.chat-item.show-delete').forEach(it=>it.classList.remove('show-delete'));
-            el.classList.add('show-delete');
-          },500);
-        };
-        const cancelPress = ()=>clearTimeout(pressTimer);
+const avatarClass='avatar';
+const avatarContent=c.avatar||c.name[0].toUpperCase();
+return`<div class="chat-item" data-id="${c.id}">
+${showDelete?`<div class="delete-btn">🗑️</div>`:''}
+<div class="info">
+<div class="${avatarClass}">${avatarContent}</div>
+<div class="text"><div class="name">${c.name}</div><div class="last">${lastText}</div></div>
+</div>
+</div>`;
+}).join('');
 
-        el.addEventListener('mousedown',startPress);
-        el.addEventListener('mouseup',cancelPress);
-        el.addEventListener('mouseleave',cancelPress);
-        el.addEventListener('touchstart',startPress,{passive:true});
-        el.addEventListener('touchend',cancelPress);
-        el.addEventListener('touchmove',cancelPress);
-      });
-    }
+document.querySelectorAll('.chat-item').forEach(el=>{
+const id=+el.dataset.id;
+const info=el.querySelector('.info');
+const delBtn=el.querySelector('.delete-btn');
+let startX=0,currentX=0,isDragging=false;
 
-    document.addEventListener('click',e=>{
-      if(!e.target.closest('.chat-item')){
-        document.querySelectorAll('.chat-item.show-delete').forEach(it=>it.classList.remove('show-delete'));
-      }
-      if(!e.target.closest('.msg') &&!reactionBar.contains(e.target)){
-        document.querySelectorAll('.msg.show-delete').forEach(m=>m.classList.remove('show-delete'));
-        reactionBar.classList.remove('show');
-        longPressMsgIndex = null;
-      }
-    });
+if(delBtn){
+delBtn.onclick=e=>{
+e.stopPropagation();
+if(confirm('حذف المحادثة نهائياً؟')){
+db.ref('online_chats/'+id).remove();
+if(activeChatId===id){activeChatId=null;chatBodyEl.innerHTML='<div style="margin:auto;color:var(--muted)">اختر محادثة</div>';headerName.textContent='اختر محادثة';headerAvatar.textContent='A'}
+}
+};
+}
 
-    function openChat(id){
-      activeChatId = id;
-      const chat = chats.find(c=>c.id===id);
-      if(!chat) return;
-      headerName.textContent = chat.name;
-      headerAvatar.textContent = chat.avatar;
-      headerStatus.textContent = chat.status || 'أونلاين';
-      document.querySelectorAll('.chat-item.show-delete').forEach(it=>it.classList.remove('show-delete'));
-      renderChatList();
-      renderMessages();
-      sidebar.classList.remove('open');
-    }
+info.onclick=()=>{if(Math.abs(currentX)<10)openChat(id)};
 
-    function renderMessages(){
-      const chat = chats.find(c=>c.id===activeChatId);
-      if(!chat){chatBodyEl.innerHTML='<div style="margin:auto;color:var(--muted)">اختر محادثة</div>'; return;}
-      
-      chatBodyEl.innerHTML = chat.msgs.map((m,i)=>{
-        const cls = m.sender === myName ? 'me' : 'other';
-        const time = new Date(m.time).toLocaleTimeString('ar',{hour:'2-digit',minute:'2-digit'});
-        const img = m.img? `<img src="${m.img}" data-img="${m.img}">` : '';
-        const reactionBubble = m.myReaction? `<div class="msg-reaction">${m.myReaction}</div>` : '';
-        const senderTitle = cls === 'other' ? `<div class="msg-sender">${m.sender}</div>` : '';
+const start=(x)=>{
+closeAllSwipes();
+startX=x;isDragging=true;info.style.transition='none';
+};
+const move=(x)=>{
+if(!isDragging)return;
+currentX=x-startX;
+if(currentX>0){
+const tx=Math.min(currentX,50);
+info.style.transform=`translateX(${tx}px)`;
+}
+};
+const end=()=>{
+if(!isDragging)return;
+isDragging=false;
+info.style.transition='transform.2s ease';
+if(currentX>25){info.style.transform='translateX(50px)'}else{info.style.transform='translateX(0)'}
+currentX=0;
+};
 
-        return `<div class="msg ${cls}" data-index="${i}" data-msgid="${m.id}">
-          <button class="msg-delete" onclick="deleteMessage('${m.id}');event.stopPropagation()">🗑️ حذف</button>
-          ${senderTitle}
-          ${m.text||''}${img}<div class="time">${time}</div>${reactionBubble}
-        </div>`;
-      }).join('');
-      chatBodyEl.scrollTop = chatBodyEl.scrollHeight;
-      
-      chatBodyEl.querySelectorAll('img[data-img]').forEach(img=>{
-        img.onclick = ()=>{imgModalSrc.src=img.src; imgModal.classList.add('show')}
-      });
+info.addEventListener('mousedown',e=>start(e.clientX));
+info.addEventListener('mousemove',e=>move(e.clientX));
+info.addEventListener('mouseup',end);
+info.addEventListener('mouseleave',end);
+info.addEventListener('touchstart',e=>start(e.touches[0].clientX),{passive:true});
+info.addEventListener('touchmove',e=>move(e.touches[0].clientX),{passive:true});
+info.addEventListener('touchend',end);
+});
+}
 
-      chatBodyEl.querySelectorAll('.msg').forEach(msgEl=>{
-        let pressTimer;
-        const startPress = (e)=>{
-          e.stopPropagation();
-          pressTimer = setTimeout(()=>{
-            document.querySelectorAll('.msg.show-delete').forEach(m=>m.classList.remove('show-delete'));
-            msgEl.classList.add('show-delete');
-            longPressMsgIndex = +msgEl.dataset.index;
-            reactionBar.classList.add('show');
-          },500);
-        };
-        const cancelPress = ()=>clearTimeout(pressTimer);
-        msgEl.addEventListener('mousedown',startPress);
-        msgEl.addEventListener('mouseup',cancelPress);
-        msgEl.addEventListener('mouseleave',cancelPress);
-        msgEl.addEventListener('touchstart',startPress,{passive:true});
-        msgEl.addEventListener('touchend',cancelPress);
-        msgEl.addEventListener('touchmove',cancelPress);
-      });
-    }
+document.addEventListener('click',e=>{
+if(!e.target.closest('.msg')&&!reactionBar.contains(e.target)){document.querySelectorAll('.msg.show-delete').forEach(m=>m.classList.remove('show-delete'));reactionBar.classList.remove('show');longPressMsgIndex=null}
+if(!e.target.closest('#joinChatBtn')&&!e.target.closest('#keyMenu'))keyMenu.classList.remove('show');
+if(!e.target.closest('#plusBtn')&&!e.target.closest('#plusMenu'))plusMenu.classList.remove('show');
+});
 
-    window.deleteMessage = function(msgId){
-      if(!activeChatId || !msgId) return;
-      db.ref('online_chats/' + activeChatId + '/msgs/' + msgId).remove();
-      reactionBar.classList.remove('show');
-      longPressMsgIndex = null;
-    }
+function openChat(id){
+activeChatId=+id;
+const chat=chats.find(c=>c.id===activeChatId);
+if(!chat)return;
+headerName.textContent=chat.name;
+headerAvatar.textContent=chat.name==='غرفة الدردشة العامة'?'👥':(chat.avatar||chat.name[0].toUpperCase());
+headerStatus.textContent=chat.status||'أونلاين';
+closeAllSwipes();
+renderMessages();
+sidebar.classList.remove('open');
+}
 
-    reactionBar.onclick = e=>{
-      if(!e.target.classList.contains('reaction-btn') || longPressMsgIndex===null) return;
-      const chat = chats.find(c=>c.id===activeChatId);
-      const msg = chat.msgs[longPressMsgIndex];
-      const emo = e.target.textContent;
-      const newReaction = msg.myReaction === emo ? '' : emo;
-      
-      db.ref('online_chats/' + activeChatId + '/msgs/' + msg.id).update({
-        myReaction: newReaction
-      });
+function renderMessages(){
+const chat=chats.find(c=>c.id===activeChatId);
+if(!chat){chatBodyEl.innerHTML='<div style="margin:auto;color:var(--muted)">اختر محادثة</div>';return}
+chatBodyEl.innerHTML=chat.msgs.map((m,i)=>{
+const safeSender=m.sender||'مجهول';
+const cls=safeSender===myName?'me':'other';
+const safeTime=m.time?new Date(m.time):new Date();
+const time=isNaN(safeTime)?'--:--':safeTime.toLocaleTimeString('ar',{hour:'2-digit',minute:'2-digit'});
+const img=m.img?`<img src="${m.img}" data-img="${m.img}">`:'';
+const reactionBubble=m.myReaction?`<div class="msg-reaction">${m.myReaction}</div>`:'';
+const senderTitle=cls==='other'?`<div class="msg-sender">${safeSender}</div>`:'';
+const delBtn=safeSender===myName?`<button class="msg-delete" onclick="deleteMessage('${m.id}');event.stopPropagation()">🗑️ حذف</button>`:'';
+return`<div class="msg ${cls}" data-index="${i}" data-msgid="${m.id}">${delBtn}${senderTitle}${m.text||''}${img}<div class="time">${time}</div>${reactionBubble}</div>`;
+}).join('');
+chatBodyEl.scrollTop=chatBodyEl.scrollHeight;
+chatBodyEl.querySelectorAll('img[data-img]').forEach(img=>{img.onclick=()=>{imgModalSrc.src=img.src;imgModal.classList.add('show')}});
+chatBodyEl.querySelectorAll('.msg').forEach(msgEl=>{
+let pressTimer;const startPress=e=>{e.stopPropagation();pressTimer=setTimeout(()=>{document.querySelectorAll('.msg.show-delete').forEach(m=>m.classList.remove('show-delete'));msgEl.classList.add('show-delete');longPressMsgIndex=+msgEl.dataset.index;reactionBar.classList.add('show')},500)};const cancelPress=()=>clearTimeout(pressTimer);
+msgEl.addEventListener('mousedown',startPress);msgEl.addEventListener('mouseup',cancelPress);msgEl.addEventListener('mouseleave',cancelPress);
+msgEl.addEventListener('touchstart',startPress,{passive:true});msgEl.addEventListener('touchend',cancelPress);msgEl.addEventListener('touchmove',cancelPress);
+});
+}
 
-      reactionBar.classList.remove('show');
-      document.querySelectorAll('.msg.show-delete').forEach(m=>m.classList.remove('show-delete'));
-      longPressMsgIndex = null;
-    };
+window.deleteMessage=function(msgId){
+if(!activeChatId||!msgId)return;
+const chat=chats.find(c=>c.id===activeChatId);
+const msg=chat.msgs.find(m=>m.id===msgId);
+if(msg&&msg.sender===myName)db.ref('online_chats/'+activeChatId+'/msgs/'+msgId).remove();
+reactionBar.classList.remove('show');longPressMsgIndex=null;
+}
 
-    function sendMessage(){
-      if(!activeChatId) return;
-      const text = msgInput.value.trim();
-      if(!text) return;
-      
-      db.ref('online_chats/' + activeChatId + '/msgs').push({
-        sender: myName,
-        text: text,
-        time: Date.now(),
-        myReaction: ''
-      });
-      
-      msgInput.value='';
-    }
+reactionBar.onclick=e=>{
+if(!e.target.classList.contains('reaction-btn')||longPressMsgIndex===null)return;
+const chat=chats.find(c=>c.id===activeChatId);
+const msg=chat.msgs[longPressMsgIndex];
+const emo=e.target.textContent;
+const newReaction=msg.myReaction===emo?'':emo;
+db.ref('online_chats/'+activeChatId+'/msgs/'+msg.id).update({myReaction:newReaction});
+reactionBar.classList.remove('show');document.querySelectorAll('.msg.show-delete').forEach(m=>m.classList.remove('show-delete'));longPressMsgIndex=null;
+};
 
-    fileInput.onchange = e=>{
-      const file = e.target.files[0];
-      if(!file ||!activeChatId) return;
-      if(file.size > 1024 * 1024) { 
-        alert("الرجاء اختيار صورة أصغر من 1 ميجابايت.");
-        return;
-      }
-      const reader = new FileReader();
-      reader.onload = ()=>{
-        db.ref('online_chats/' + activeChatId + '/msgs').push({
-          sender: myName,
-          img: reader.result,
-          time: Date.now(),
-          myReaction: ''
-        });
-      };
-      reader.readAsDataURL(file);
-    }
+function sendMessage(){
+if(!activeChatId)return;
+const text=msgInput.value.trim();
+if(!text)return;
+db.ref('online_chats/'+activeChatId+'/msgs').push({sender:myName,text:text,time:Date.now(),myReaction:''});
+msgInput.value='';
+}
 
-    sendBtn.onclick = sendMessage;
-    msgInput.onkeydown = e=>{if(e.key==='Enter') sendMessage()};
-    emojiBtn.onclick = ()=>emojiPicker.classList.toggle('show');
-    emojiPicker.onclick = e=>{if(e.target.classList.contains('emoji')){msgInput.value+=e.target.textContent; msgInput.focus()}};
-    attachBtn.onclick = ()=>fileInput.click();
-    searchInput.oninput = renderChatList;
+fileInput.onchange=e=>{
+const file=e.target.files[0];
+if(!file||!activeChatId)return;
+if(file.size>1024*1024){alert("الرجاء اختيار صورة أصغر من 1 ميجابايت.");return}
+const reader=new FileReader();
+reader.onload=()=>{db.ref('online_chats/'+activeChatId+'/msgs').push({sender:myName,img:reader.result,time:Date.now(),myReaction:''})};
+reader.readAsDataURL(file);
+}
 
-    themeBtn.onclick = ()=>{
-      const isDark = document.documentElement.getAttribute('data-theme')==='dark';
-      const newTheme = isDark?'light':'dark';
-      document.documentElement.setAttribute('data-theme', newTheme);
-      localStorage.setItem('oussama_theme', newTheme);
-      themeBtn.textContent = newTheme==='dark'?'☀️':'🌙';
-    }
+sendBtn.onclick=sendMessage;
+msgInput.onkeydown=e=>{if(e.key==='Enter')sendMessage()};
+emojiBtn.onclick=()=>emojiPicker.classList.toggle('show');
+emojiPicker.onclick=e=>{if(e.target.classList.contains('emoji')){msgInput.value+=e.target.textContent;msgInput.focus()}};
+attachBtn.onclick=()=>fileInput.click();
+searchInput.oninput=renderChatList;
+themeBtn.onclick=()=>{const isDark=document.documentElement.getAttribute('data-theme')==='dark';const newTheme=isDark?'light':'dark';document.documentElement.setAttribute('data-theme',newTheme);localStorage.setItem('oussama_theme',newTheme);themeBtn.textContent=newTheme==='dark'?'☀️':'🌙'};
+plusBtn.onclick=e=>{e.stopPropagation();plusMenu.classList.toggle('show');keyMenu.classList.remove('show')};
 
-    newChatBtn.onclick = ()=>{
-      const name = prompt('اسم الغرفة أو المحادثة الجديدة:');
-      if(!name) return;
-      const id = Date.now();
-      const newChat = {id, name, avatar: name[0].toUpperCase(), status: 'نشط الآن'};
-      db.ref('online_chats/' + id).set(newChat);
-      activeChatId = id;
-    }
+// مودال إنشاء المجموعة
+function showGroupModal(){
+  groupNameInput.value='';
+  groupCreateBtn.disabled=true;
+  groupModal.classList.add('show');
+  setTimeout(()=>groupNameInput.focus(),100);
+}
+function hideGroupModal(){
+  groupModal.classList.remove('show');
+  groupNameInput.value='';
+}
 
-    menuBtn.onclick = ()=>sidebar.classList.toggle('open');
-    imgModal.onclick = ()=>imgModal.classList.remove('show');
+groupCancelBtn.onclick=hideGroupModal;
+groupModal.onclick=e=>{if(e.target===groupModal)hideGroupModal()};
+groupNameInput.oninput=()=>{groupCreateBtn.disabled=groupNameInput.value.trim().length===0};
+groupNameInput.onkeydown=e=>{if(e.key==='Enter'&&!groupCreateBtn.disabled)createGroup()};
+groupCreateBtn.onclick=createGroup;
 
-    document.addEventListener('click',e=>{
-      if(!emojiPicker.contains(e.target) && e.target!==emojiBtn) emojiPicker.classList.remove('show');
-    });
+function createGroup(){
+  const name=groupNameInput.value.trim();
+  if(!name)return;
+  const id=Date.now();
+  const newChat={id,name,avatar:'👥',status:'نشط الآن'};
+  db.ref('online_chats/'+id).set(newChat);
+  activeChatId=id;
+  openChat(activeChatId);
+  hideGroupModal();
+  plusMenu.classList.remove('show');
+}
 
-    if(window.innerWidth<768) menuBtn.style.display='block';
-  </script>
+createGroupBtn.onclick=e=>{e.stopPropagation();showGroupModal()};
+
+joinChatBtn.onclick=e=>{e.stopPropagation();keyMenu.classList.toggle('show');plusMenu.classList.remove('show')};
+createPrivateBtn.onclick=()=>{keyMenu.classList.remove('show');const name=prompt('اسم الغرفة الخاصة:');if(!name)return;const code=prompt('ادخل رمز/كود الغرفة:');if(!code)return;const id=code.trim();db.ref('online_chats/'+id).once('value',snap=>{if(snap.exists()){alert('الرمز مستخدم مسبقاً')}else{const newChat={id:+id,name,avatar:name[0].toUpperCase(),status:'نشط الآن',msgs:[],isPrivate:true};db.ref('online_chats/'+id).set(newChat);activeChatId=+id;openChat(activeChatId);}});};
+searchPrivateBtn.onclick=()=>{keyMenu.classList.remove('show');const code=prompt('ادخل رمز الغرفة:');if(!code)return;const id=code.trim();db.ref('online_chats/'+id).once('value',snap=>{if(snap.exists()){activeChatId=+id;openChat(activeChatId)}else{alert('الغرفة غير موجودة')}});};
+menuBtn.onclick=()=>sidebar.classList.toggle('open');
+imgModal.onclick=()=>imgModal.classList.remove('show');
+document.addEventListener('click',e=>{if(!emojiPicker.contains(e.target)&&e.target!==emojiBtn)emojiPicker.classList.remove('show')});
+if(window.innerWidth<768)menuBtn.style.display='block';
+
+// الإعدادات
+settingsBtn.onclick=()=>{
+  nameInput.value=myName;
+  settingsModal.classList.add('show');
+  nameInput.focus();
+}
+cancelNameBtn.onclick=()=>settingsModal.classList.remove('show');
+settingsModal.onclick=e=>{if(e.target===settingsModal)settingsModal.classList.remove('show')};
+
+saveNameBtn.onclick=()=>{
+  const newName=nameInput.value.trim();
+  if(!newName){alert('الاسم لا يمكن أن يكون فارغاً');return}
+  myName=newName;
+  localStorage.setItem('oussama_chat_user_name',myName);
+  document.getElementById('myAvatar').textContent=myName[0].toUpperCase();
+  if(activeChatId)renderMessages();
+  settingsModal.classList.remove('show');
+}
+nameInput.onkeydown=e=>{if(e.key==='Enter')saveNameBtn.click()};
+</script>
 </body>
 </html>
